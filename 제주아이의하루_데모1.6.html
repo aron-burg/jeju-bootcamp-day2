@@ -80,6 +80,10 @@
   .item.tree:hover { transform:translate(-50%,-50%) scale(1.05); }
   .item.bld { font-size:clamp(40px,5.6vw,52px); }   /* 1스테이지 건물 */
   .item.bld:hover { transform:translate(-50%,-50%) scale(1.05); }
+  .item.npc { font-size:clamp(48px,7vw,64px); text-align:center; }   /* 해녀 할망 */
+  .item.npc:hover { transform:translate(-50%,-50%) scale(1.08); }
+  .npc-name { display:block; font-size:12px; font-weight:800; color:#fff; background:rgba(0,40,80,.6); border-radius:8px;
+              padding:2px 6px; margin-top:2px; white-space:nowrap; }
   .item.tiny { font-size:11px; filter:none; padding:10px; }  /* 보이는 건 작게, 누르는 범위는 넉넉하게 */
   .item.tiny:hover { transform:translate(-50%,-50%) scale(1.3); }
   .decor { position:absolute; transform:translate(-50%,-50%); font-size:30px; opacity:.25; pointer-events:none; }
@@ -215,6 +219,7 @@
         • 하나도 못 찾은 지역을 떠나면 ❤️ -10%, 관광안내지도로 이동하면 ❤️ -30%<br>
         • 중산간·한라산은 추워요 ❄️ 어딘가엔 비바람 🌧️도 불고, 1분 40초마다 다른 곳으로 옮겨 가요. 동네 어딘가에 숨은 🧥 등산복을 찾아보세요.<br>
         • 재미 난이도에선 김녕 바닷가의 파란 바다를 헤엄쳐야 해서 느려져요 🏊<br>
+        • 비가 오기 시작할 때 건천이나 바다 안에 있으면 위험해요! 비 오는 김녕 바다는 파도가 높아 못 들어가요.<br>
         • 김녕 해안도로는 🚦 초록불일 때 횡단보도로만 건너요. 무단횡단하면 바로 패배!<br>
         • 중산간의 나무 🌳는 지나갈 수 없어요. 어느 나무엔 벌집 🐝이 숨어 있대요!
       </div>
@@ -367,6 +372,21 @@ const STAGES = [
       ['💧','백록담','한라산 꼭대기의 화구호야. 흰 사슴이 물을 마셨다는 전설이 있어.'] ]},
   // 비밀 스테이지 3-1: 중산간의 마구간 집을 누르면 들어감. 지도와 진행도에는 나오지 않음
   { name:'라산이네 오두막', icon:'🛖', label:'3-1', secret:true, ground:'transparent', art:'cabin', decor:[], items:[] },
+  // 비밀 스테이지 2-1: 테왁·불턱을 모두 모은 뒤 김녕 바닷가의 배 쪽으로 가면 바다 속으로. 지도·진행도에는 없음
+  { name:'해녀와의 대화', icon:'🤿', label:'2-1', secret:true, ground:'transparent', art:'undersea', decor:[], items:[] },
+];
+const SEA2 = 5;                        // 비밀 스테이지 2-1 번호
+const BOAT = { x: 20, y: 38 };         // 김녕 바닷가 배(⛵) 위치
+const DIVE_EVERY = 10, DIVE_DMG = 10;  // 바다 속: 10초마다 체력 -10%
+const HAENYEO = { x: 64, y: 58 };      // 해녀 할망 위치
+const HAENYEO_TALK = [
+  '어서 오라게! 바당 속까지 잘 왔져. (어서 오렴! 바다 속까지 잘 왔구나.)',
+  '해녀는 숨을 참고 바다에 들어가 소라·전복·성게를 따. 이걸 "물질"이라고 해.',
+  '물 위로 올라오면서 "호오이~" 하고 내쉬는 숨소리를 "숨비소리"라고 한단다.',
+  '테왁은 물 위에 띄워 붙잡고 쉬는 도구, 망사리는 잡은 걸 담는 그물주머니야.',
+  '물질을 마치면 불턱에서 불을 쬐며 몸을 녹이고 이야기도 나누었지.',
+  '제주 해녀 문화는 2016년에 유네스코 인류무형문화유산이 되었어.',
+  '바다 속은 숨이 차니 오래 있으면 안 돼! 어서 올라가렴.',
 ];
 const MAIN = 4;   // 진행도·도감·지도에 쓰는 정규 스테이지 수 (비밀 스테이지 제외)
 const CABIN = 4;  // 비밀 스테이지 번호
@@ -379,7 +399,7 @@ const QUIZ = [
   { q: '다음 중 서귀포시에 위치한 읍면으로 알맞지 않은 것은?', opts: ['성산읍', '구좌읍', '남원읍', '표선면'], answer: '구좌읍' },
 ];
 
-const COLD = [0, 0, 5, 10, 0];   // 30초당 추위 감소량 (오두막 안은 따뜻함)
+const COLD = [0, 0, 5, 10, 0, 0];   // 30초당 추위 감소량 (비밀 스테이지는 날씨 영향 없음)
 const RAIN = 5;               // 30초당 비바람 감소량
 const SPEED = 260;            // 걷는 속도 (px/초)
 const GOALS = [6, 3, 3, 3];   // 스테이지별 목표 개수
@@ -448,7 +468,9 @@ function planPath(p, t) {
 /* ---------------- 2스테이지 바다 수영 (재미 난이도) ---------------- */
 // 땅(top 28%, 높이 72%)의 위쪽 45.5%가 파란 바다 → 장면 기준 y < 약 60.8%
 const SEA_Y = 28 + 72 * 0.455;
-function inSea(x, y) { return S.stage === 1 && S.diff === 'fun' && y < SEA_Y; }
+function inSea(x, y) { return S.stage === 1 && S.diff === 'fun' && y < SEA_Y; }   // 수영 감속 대상
+function inSeaArea(y) { return S.stage === 1 && y < SEA_Y; }                     // 난이도와 상관없이 바다 부분
+function seaRough() { return S.stage === 1 && S.rain === 1; }                    // 비가 오면 파도가 거셈 → 바다 금지
 
 /* ---------------- 2스테이지 해안도로 · 횡단보도 · 보행자 신호 ---------------- */
 // 모래사장(y 약 61~97%) 가운데를 가로지르는 도로 2개. cw: 횡단보도 가운데 x(%)
@@ -831,6 +853,49 @@ function artCabin() {
     <ellipse cx="700" cy="640" rx="130" ry="30" fill="none" stroke="#f3ead0" stroke-width="4" stroke-dasharray="10 8"/>
   </svg>`;
 }
+// 바다 속: 위로 갈수록 밝은 물빛, 햇살, 모래 바닥, 현무암, 해초, 물고기, 소라·성게
+function artUndersea() {
+  let weeds = '';
+  for (let i = 0; i < 18; i++) {
+    const x = 20 + prand(i + 900) * 960, h = 60 + prand(i + 950) * 90, y = 640 + prand(i + 980) * 60;
+    weeds += `<path d="M${x} ${y} q-14 -${h * .3} 0 -${h * .55} q14 -${h * .25} 0 -${h * .45}" stroke="${i % 2 ? '#2f8f5b' : '#3fa56a'}" stroke-width="7" fill="none" stroke-linecap="round"/>`;
+  }
+  let bubbles = '';
+  for (let i = 0; i < 24; i++) {
+    const x = prand(i + 1100) * 1000, y = 60 + prand(i + 1200) * 560, r = 3 + prand(i + 1300) * 7;
+    bubbles += `<circle cx="${x}" cy="${y}" r="${r}" fill="none" stroke="#e6f7ff" stroke-width="2" opacity=".7"/>`;
+  }
+  const fish = (x, y, c, s) => `<g transform="translate(${x} ${y}) scale(${s})"><ellipse cx="0" cy="0" rx="26" ry="13" fill="${c}"/>
+    <polygon points="22,0 42,-14 42,14" fill="${c}"/><circle cx="-12" cy="-3" r="3" fill="#123"/></g>`;
+  return `
+  <svg class="art" viewBox="0 0 1000 720" preserveAspectRatio="none">
+    <defs>
+      <linearGradient id="deep" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#5ec4e8"/><stop offset=".55" stop-color="#1f7fb8"/><stop offset="1" stop-color="#0d4a7a"/>
+      </linearGradient>
+    </defs>
+    <rect x="0" y="0" width="1000" height="720" fill="url(#deep)"/>
+    <!-- 물 위에서 비치는 햇살 -->
+    <polygon points="120,0 220,0 420,720 300,720" fill="#fff" opacity=".07"/>
+    <polygon points="480,0 540,0 700,720 610,720" fill="#fff" opacity=".06"/>
+    <polygon points="780,0 860,0 980,720 880,720" fill="#fff" opacity=".05"/>
+    <!-- 수면과 테왁 그림자 -->
+    <path d="M0 18 Q60 8 120 18 T240 18 T360 18 T480 18 T600 18 T720 18 T840 18 T960 18 T1080 18 L1080 0 L0 0 Z" fill="#bfeaff" opacity=".6"/>
+    <circle cx="180" cy="22" r="22" fill="#ff8a1f" opacity=".85"/>
+    <!-- 모래 바닥과 현무암 -->
+    <path d="M0 620 Q250 590 500 615 Q760 640 1000 600 L1000 720 L0 720 Z" fill="#d9c48f"/>
+    <ellipse cx="140" cy="640" rx="110" ry="45" fill="#3c3d42"/><ellipse cx="860" cy="630" rx="140" ry="55" fill="#35363b"/>
+    <ellipse cx="520" cy="670" rx="70" ry="26" fill="#45464b"/>
+    ${weeds}
+    <!-- 소라·성게 -->
+    <path d="M300 660 l18 -30 l18 30 z" fill="#e8b98a" stroke="#a3734a" stroke-width="3"/>
+    <circle cx="720" cy="668" r="14" fill="#3a2a4a"/>
+    ${Array.from({ length: 10 }, (_, k) => { const a = k / 10 * Math.PI * 2; return `<line x1="720" y1="668" x2="${720 + Math.cos(a) * 24}" y2="${668 + Math.sin(a) * 24}" stroke="#3a2a4a" stroke-width="2"/>`; }).join('')}
+    ${fish(250, 260, '#ffd23f', 1)}${fish(780, 200, '#ff7f50', .8)}${fish(860, 420, '#9be15d', .7)}${fish(420, 470, '#7ad7f0', .9)}
+    ${bubbles}
+  </svg>`;
+}
+
 // 작은 노란 비옷
 const RAINCOAT_SVG = `<svg width="20" height="22" viewBox="0 0 22 24" style="display:block">
   <path d="M7 2 Q11 0 15 2 L20 8 L18 10 L16 8 L16 22 L6 22 L6 8 L4 10 L2 8 Z" fill="#ffd23f" stroke="#b88a00" stroke-width="1.2"/>
@@ -853,7 +918,15 @@ function renderStage() {
     });
   }
   scene.appendChild(sky);
-  if (st.art) scene.insertAdjacentHTML('beforeend', { pasture: artPasture, halla: artHalla, cabin: artCabin }[st.art]());
+  if (st.art) scene.insertAdjacentHTML('beforeend', { pasture: artPasture, halla: artHalla, cabin: artCabin, undersea: artUndersea }[st.art]());
+
+  if (s === SEA2) {   // 해녀 할망: 누르면 해녀 이야기를 차례로 들려줌
+    const hn = document.createElement('div'); hn.className = 'item npc';
+    hn.innerHTML = '🤿<span class="npc-name">해녀 할망</span>';
+    hn.style.left = HAENYEO.x + '%'; hn.style.top = HAENYEO.y + '%';
+    hn.onclick = e => { e.stopPropagation(); if (S.running && !S.paused && !S.inQuiz) talkHaenyeo(); };
+    scene.appendChild(hn);
+  }
 
   if (s === 2) {   // 중산간 오른쪽 마구간 집: 누르면 문 앞까지 걸어가서 비밀 오두막으로
     const hs = document.createElement('div'); hs.className = 'hotspot'; hs.title = '집';
@@ -969,7 +1042,7 @@ function renderStage() {
 
 function positionChar() {
   els.ch.style.left = S.char.x + '%'; els.ch.style.top = S.char.y + '%';
-  setHTML(els.ch, inSea(S.char.x, S.char.y) ? '🏊' : '🧒');
+  setHTML(els.ch, inSea(S.char.x, S.char.y) || S.stage === SEA2 ? '🏊' : '🧒');
 }
 
 const SKY = [[0, [191, 232, 255]], [0.55, [124, 198, 255]], [0.8, [255, 170, 110]], [1, [40, 44, 96]]];
@@ -1011,6 +1084,10 @@ function setTarget(x, y, item) {
     showBubble('🌊 강물이 흘러요!', '비바람 때문에 건천에 물이 찼어요.<br>다리로만 건널 수 있어요.');
     return;
   }
+  if (seaRough() && inSeaArea(y)) {
+    showBubble('🌊 파도가 너무 높아요!', '비가 오는 동안에는 바다에 들어갈 수 없어요.');
+    return;
+  }
   if (hitObstacle(x, y)) { showBubble(S.stage === 0 ? '🏢 건물은 지나갈 수 없습니다' : '🌳 지나갈 수 없습니다', ''); return; }
   S.target = { x, y }; S.pending = item;
   S.path = flooded() ? planPath(S.char, S.target) : [{ x, y }];
@@ -1021,7 +1098,12 @@ function setTarget(x, y, item) {
 function moveChar(dt) {
   const px = S.char.x, py = S.char.y;
   stepChar(dt);
-  if (S.char.x !== px || S.char.y !== py) checkCrossing(px, py);
+  if (S.char.x !== px || S.char.y !== py) {
+    checkCrossing(px, py);
+    // 테왁·불턱을 모두 모은 채 배(⛵) 가까이 가면 바다 속 비밀 스테이지로
+    if (S.running && S.stage === 1 && hasTewakBulteok() &&
+        pxDist(S.char, BOAT, scene.clientWidth, scene.clientHeight) < 40) enterSea();
+  }
 }
 
 function stepChar(dt) {
@@ -1104,7 +1186,28 @@ function exitCabin() {
   changeStage(2, null);
   S.char = { ...CABIN_DOOR }; positionChar();   // 마구간 문 앞으로 나옴
 }
-function rainHurts() { return S.stage !== CABIN && S.stage === S.rain && !S.raincoat; }
+function rainHurts() { return !STAGES[S.stage].secret && S.stage === S.rain && !S.raincoat; }
+
+/* ---------------- 비밀 스테이지 2-1 해녀와의 대화 ---------------- */
+function hasTewakBulteok() {
+  const got = S.stages[1].items.filter(i => i.found).map(i => i.name);
+  return got.includes('테왁') && got.includes('불턱');
+}
+function enterSea() {
+  if (!S.running || S.stage !== 1) return;
+  changeStage(SEA2, null);
+  S.diveT = 0; S.talk = 0;
+  showBubble('🤿 해녀와의 대화', '바다 속 깊은 곳에서 해녀 할망을 만났어요! 할망을 눌러 이야기를 들어 보세요.' +
+    `<br><small>🫧 숨이 차요! ${DIVE_EVERY}초마다 체력 -${DIVE_DMG}% · ◀ 버튼으로 바다 위로 나가요</small>`);
+}
+function exitSea() {
+  if (!S.running || S.stage !== SEA2) return;
+  changeStage(1, null);   // 김녕 바닷가 모래사장으로 나옴
+}
+function talkHaenyeo() {
+  showBubble('👵 해녀 할망', HAENYEO_TALK[S.talk % HAENYEO_TALK.length]);
+  S.talk++;
+}
 
 /* ---------------- 비바람 지역 교체 (1분 40초마다) ---------------- */
 const RAIN_EVERY = 100;   // 초
@@ -1119,13 +1222,22 @@ function rotateRain() {
   }
   // 지금 있는 곳의 날씨가 바뀜: 하늘·비·건천을 다시 그리고 이동 경로를 다시 계획
   renderStage();
+  // 마른 건천을 건너던 중에 비가 오면 급류에 휩쓸려 패배
+  if (flooded() && inRiver(S.char.x, S.char.y)) {
+    S.target = null; S.pending = null;
+    showBubble('🌊 급류에 휩쓸렸어요!', '급류에 휩쓸리지 않도록 조심하세요!');
+    end('lose', 'flood');
+    return;
+  }
+  // 맑을 때 바다에 들어가 있다가 비가 오면 패배
+  if (seaRough() && inSeaArea(S.char.y)) {
+    S.target = null; S.pending = null;
+    showBubble('🌊 파도가 거세졌어요!', '비오는 날 물놀이는 위험해요.');
+    end('lose', 'wave');
+    return;
+  }
+  if (seaRough() && S.target && inSeaArea(S.target.y)) { S.target = null; S.pending = null; }   // 바다로 가던 길은 취소
   if (flooded()) {
-    // 마른 강바닥에 있다가 물이 차면 가까운 강둑으로 올라옴
-    if (inRiver(S.char.x, S.char.y)) {
-      const r = RIVERS[riverAt(S.char.x)];
-      S.char.x = S.char.x < r ? r - RIVER_HW - 0.8 : r + RIVER_HW + 0.8;
-      positionChar();
-    }
     if (S.target && inRiver(S.target.x, S.target.y)) { S.target = null; S.pending = null; }
     if (S.target) S.path = planPath(S.char, S.target);
   } else if (S.target) {
@@ -1135,9 +1247,11 @@ function rotateRain() {
     els.target.style.display = 'block';
     els.target.style.left = S.target.x + '%'; els.target.style.top = S.target.y + '%';
   }
+  if (!S.target) els.target.style.display = 'none';
   if (S.stage === next) {
     const parts = [rainHurts() ? `30초마다 체력 -${RAIN}%` : '비옷 덕분에 괜찮아요'];
     if (S.stage === 0) parts.push('🌊 건천에 물이 흘러요. 다리로만 건널 수 있어요');
+    if (S.stage === 1) parts.push('🌊 파도가 높아서 바다에 들어갈 수 없어요');
     showBubble('🌧️ 비바람이 몰려와요!', parts.join('<br>'));
   } else {
     showBubble('🌤️ 비가 그쳤어요', (S.stage === 0 ? '건천의 물이 빠졌어요. ' : '') +
@@ -1148,6 +1262,7 @@ function rotateRain() {
 function navMove(dir) {
   if (!S.running || S.paused || S.inQuiz) return;
   if (S.stage === CABIN) { exitCabin(); return; }   // 오두막에서는 어느 버튼이든 밖(중산간)으로
+  if (S.stage === SEA2) { exitSea(); return; }      // 바다 속에서는 김녕 바닷가로
   const ns = S.stage + dir;
   if (ns < 0 || ns > 3) return;
   if (count(S.stage) === 0) { damage(10, '💦 빈손 이동 -10%'); if (!S.running) return; }
@@ -1172,6 +1287,8 @@ function changeStage(ns, dong) {
     S.char = { x: z * 20 + 10, y: 92 };
   } else if (ns === CABIN) {
     S.char = { ...CABIN_IN };
+  } else if (ns === SEA2) {
+    S.char = { x: 30, y: 80 };
   } else {
     S.char = { x: 50, y: 88 };
   }
@@ -1194,7 +1311,7 @@ function announceWeather() {
 }
 
 function weatherTick() {
-  if (S.stage === CABIN) return;   // 오두막 안: 비바람·추위 체력 감소 없음
+  if (STAGES[S.stage].secret) return;   // 오두막·바다 속: 비바람·추위 체력 감소 없음 (바다 속은 숨 참기 감소만)
   let d = 0; const parts = [];
   const c = S.coat ? 0 : COLD[S.stage];
   if (c) { d += c; parts.push(`❄️ -${c}%`); }
@@ -1265,7 +1382,8 @@ function updateHud() {
   setHTML($('#hpText'), S.hp + '%');
   let ic = '';
   // 오두막 안에서는 추위·비바람 아이콘 없음 (비바람은 rainHurts()가 오두막을 제외)
-  if (S.stage !== CABIN && COLD[S.stage] && !S.coat) ic += `<span title="추위: 30초마다 -${COLD[S.stage]}%">❄️</span>`;
+  if (!STAGES[S.stage].secret && COLD[S.stage] && !S.coat) ic += `<span title="추위: 30초마다 -${COLD[S.stage]}%">❄️</span>`;
+  if (S.stage === SEA2) ic += `<span title="바다 속: ${DIVE_EVERY}초마다 -${DIVE_DMG}%">🫧</span>`;
   if (rainHurts()) ic += `<span title="비바람: 30초마다 -${RAIN}%">🌧️</span>`;
   if (S.coat) ic += '<span title="등산복: 추위를 막아 줘요">🧥</span>';
   if (S.raincoat) ic += '<span title="비옷: 비바람을 막아 줘요">☔</span>';
@@ -1281,8 +1399,8 @@ function updateHud() {
 
   const st = STAGES[S.stage];
   setHTML($('#stageName'), `${st.icon} ${st.label || S.stage + 1}. ${st.name}` + (S.stage === 0 ? ` · ${DONGS[zoneOf(S.char.x)].name}` : ''));
-  if (S.stage === CABIN) {   // 오두막: 나가기만 가능 (빈손 패널티 없음)
-    setHTML($('#prevBtn'), '◀ 오두막 나가기');
+  if (STAGES[S.stage].secret) {   // 비밀 스테이지: 나가기만 가능 (빈손 패널티 없음)
+    setHTML($('#prevBtn'), S.stage === CABIN ? '◀ 오두막 나가기' : '◀ 바다 위로 나가기');
     setHTML($('#nextBtn'), '다음으로 ▶');
     $('#prevBtn').disabled = false;
     $('#nextBtn').disabled = true;
@@ -1359,7 +1477,12 @@ function end(type, reason) {
   const duringQuiz = S.inQuiz;
   S.running = false; S.paused = false; S.inQuiz = false; S.target = null;
   closeModal('mapModal'); closeModal('quitModal'); closeModal('quizModal');
-  const cfg = reason === 'jaywalk' ? { icon: '🚸', msg: '무단횡단은 NO NO! 교통안전을 준수해주세요.' } : {
+  const special = {
+    jaywalk: { icon: '🚸', msg: '무단횡단은 NO NO! 교통안전을 준수해주세요.' },
+    flood:   { icon: '🌊', msg: '급류에 휩쓸리지 않도록 조심하세요!' },
+    wave:    { icon: '🌊', msg: '비오는 날 물놀이는 위험해요.' },
+  };
+  const cfg = special[reason] || {
     win:  { icon: '🏆', msg: '탐험 완료!' },
     lose: { icon: '🌙', msg: '해가 지고 어두컴컴해져서 졌습니다...' },
     draw: { icon: '🤝', msg: '무승부! 해가 질 때까지 잘 쉬었습니다. 한번 더 도전하셔야죠?' },
@@ -1388,6 +1511,10 @@ function loop(t) {
     S.stay += dt;
     S.sigT += dt;
     S.rainT += dt;
+    if (S.stage === SEA2) {   // 바다 속: 숨이 차서 10초마다 체력 감소
+      S.diveT += dt;
+      if (S.diveT >= DIVE_EVERY) { S.diveT -= DIVE_EVERY; damage(DIVE_DMG, `🫧 숨이 차요 -${DIVE_DMG}%`); }
+    }
     if (S.running && S.rainT >= RAIN_EVERY) { S.rainT -= RAIN_EVERY; rotateRain(); }
     if (S.stage === 1) updateSignals();
     moveChar(dt);
