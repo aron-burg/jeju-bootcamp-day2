@@ -131,6 +131,13 @@
           background-image:repeating-linear-gradient(105deg, rgba(255,255,255,0) 0 14px, rgba(200,220,255,.6) 14px 15px);
           background-size:60px 60px; animation:rain .35s linear infinite; }
   @keyframes rain { to { background-position:-14px 60px; } }
+  /* 밤의 한라산: 빗줄기 대신 눈송이 */
+  .rain.snow { background-image:
+                 radial-gradient(circle, #fff 0 2.5px, transparent 3.5px),
+                 radial-gradient(circle, rgba(255,255,255,.85) 0 1.5px, transparent 2.5px);
+               background-size:46px 46px, 28px 28px; background-position:0 0, 13px 17px;
+               animation:snow 2.4s linear infinite; }
+  @keyframes snow { to { background-position:46px 46px, -15px 45px; } }
   .bubble { position:absolute; left:50%; top:10px; transform:translateX(-50%); width:max-content; max-width:88%; background:#fff;
             border-radius:14px; padding:10px 16px; box-shadow:0 3px 10px rgba(0,0,0,.22); z-index:8; font-size:15px;
             display:none; text-align:center; line-height:1.5; }
@@ -222,6 +229,7 @@
         • 퀴즈를 맞히면 탐험 완료! 기회는 2번, 모두 틀리면 패배예요.<br>
         • 하나도 못 찾은 지역을 떠나면 ❤️ -10%, 관광안내지도로 이동하면 ❤️ -30%<br>
         • 중산간·한라산은 추워요 ❄️ 어딘가엔 비바람 🌧️도 불고, 1분 40초마다 다른 곳으로 옮겨 가요. 동네 어딘가에 숨은 🧥 등산복을 찾아보세요.<br>
+        • 🌙 밤이 가까워지면(연습 3분 전·재미 1분 30초 전) 중산간·한라산 추위가 2배! 한라산엔 눈보라가 몰아쳐요.<br>
         • 재미 난이도에선 김녕 바닷가의 파란 바다를 헤엄쳐야 해서 느려져요 🏊<br>
         • 비가 오기 시작할 때 건천이나 바다 안에 있으면 위험해요! 비 오는 김녕 바다는 파도가 높아 못 들어가요.<br>
         • 김녕 해안도로는 🚦 초록불일 때 횡단보도로만 건너요. 무단횡단하면 바로 패배!<br>
@@ -445,7 +453,19 @@ function job() { return JOBS[S.job] || {}; }
 function coldDmg() {
   if (S.coat || STAGES[S.stage].secret) return 0;
   if (S.job === 'climber' && S.stage === 2) return 0;          // 등산가: 중산간 추위 없음
-  return COLD[S.stage] * (S.job === 'umbrella' ? 2 : 1);       // 우산 제작자: 추위 2배
+  return COLD[S.stage] * (S.job === 'umbrella' ? 2 : 1)        // 우산 제작자: 추위 2배
+                       * (isNight() ? 2 : 1);                  // 밤이 가까우면 중산간·한라산 추위 2배 (직업 효과와 겹침)
+}
+// 밤이 가까워진 시간: 연습은 끝나기 3분 전, 재미는 1분 30초 전부터
+function nightAt() { return S.diff === 'practice' ? 180 : 90; }
+function isNight() { return S.remaining <= nightAt(); }
+// 밤의 한라산 비바람은 눈보라 (그림·글자만 바뀌고 피해는 비바람과 같음)
+function snowing() { return S.stage === 3 && S.rain === 3 && isNight(); }
+function nightTick() {   // 밤이 시작되는 순간 한 번 알림
+  if (S.nightWarned || !isNight()) return;
+  S.nightWarned = true;
+  showBubble('🌙 밤이 다가와요! 점점 추워져요', '이제 중산간·한라산의 추위 피해가 2배가 돼요.' +
+    (S.rain === 3 ? '<br>한라산에는 비 대신 눈보라가 몰아쳐요 🌨️' : ''));
 }
 function rainHeals() { return S.job === 'umbrella' && !STAGES[S.stage].secret && S.stage === S.rain; }
 
@@ -719,6 +739,7 @@ function startGame(dongIdx) {
     total, remaining: total, hp: 100, stage: 0, startDong: dongIdx, coat: false, raincoat: false,
     rain: Math.floor(Math.random() * 4), stay: 0, running: true, paused: false, inQuiz: false, quiz: null, target: null, pending: null,
     rainT: 0,                      // 비바람 지역이 바뀌기까지 흐른 시간
+    nightWarned: false,            // 밤(추위 2배) 알림을 했는지
     sigT: rand(0, GREEN + RED),   // 보행자 신호는 무작위 시점부터 시작
   });
   S.stages = STAGES.map(() => ({ items: [] }));   // 비밀 스테이지(오두막) 포함
@@ -1145,7 +1166,7 @@ function renderStage() {
   if (cloudy) { const gloom = document.createElement('div'); gloom.className = 'gloom'; scene.appendChild(gloom); }
   const rain = document.createElement('div'); rain.className = 'rain'; rain.style.display = cloudy ? 'block' : 'none'; scene.appendChild(rain);
   const bubble = document.createElement('div'); bubble.className = 'bubble'; scene.appendChild(bubble);
-  els = { sky, sun, target, ch, night, bubble, signals };
+  els = { sky, sun, target, ch, night, bubble, signals, rain };
   updateSignals();
   positionChar();
   updateSky();
@@ -1505,7 +1526,7 @@ function announceWeather() {
   const parts = [];
   const c = coldDmg();
   if (c) parts.push(`❄️ 추워요! 30초마다 체력 -${c}%` + (S.job === 'umbrella' ? ' (우산 제작자는 추위 2배)' : ''));
-  if (rainHurts()) parts.push(`🌧️ 비바람이 불어요! 30초마다 체력 -${RAIN}%`);
+  if (rainHurts()) parts.push(`${snowing() ? '🌨️ 눈보라가 몰아쳐요' : '🌧️ 비바람이 불어요'}! 30초마다 체력 -${RAIN}%`);
   else if (rainHeals()) parts.push(`☂️ 비가 와서 기분 좋아요! 30초마다 체력 +${UMBRELLA_HEAL}%`);
   else if (S.stage === S.rain && !STAGES[S.stage].secret) parts.push('☔ 비바람이 불지만 비옷 덕분에 괜찮아요');
   if (S.stage === 0 && S.rain === 0) parts.push(S.job === 'hydro' ? '🌊 건천에 물이 흘러요. 천천히 건널 수 있어요' : '🌊 건천에 물이 흘러요. 다리로만 건널 수 있어요');
@@ -1519,7 +1540,7 @@ function weatherTick() {
   let d = 0; const parts = [];
   const c = coldDmg();
   if (c) { d += c; parts.push(`❄️ -${c}%`); }
-  if (rainHurts()) { d += RAIN; parts.push(`🌧️ -${RAIN}%`); }
+  if (rainHurts()) { d += RAIN; parts.push(`${snowing() ? '🌨️' : '🌧️'} -${RAIN}%`); }
   if (rainHeals()) { d -= UMBRELLA_HEAL; parts.push(`☂️ +${UMBRELLA_HEAL}%`); }   // 우산 제작자: 비 오면 회복
   if (d > 0) damage(d, parts.join(' '));
   else if (d < 0) heal(-d, parts.join(' '));
@@ -1592,7 +1613,8 @@ function updateHud() {
   if (coldDmg()) ic += `<span title="추위: 30초마다 -${coldDmg()}%">❄️</span>`;
   if (S.stage === SEA2 && S.job !== 'swimmer') ic += `<span title="바다 속: ${DIVE_EVERY}초마다 -${DIVE_DMG}%">🫧</span>`;
   if (S.stage === DEEP && S.job !== 'swimmer') ic += `<span title="심해 수압: ${DEEP_EVERY}초마다 -${DIVE_DMG}%">🫧💢</span>`;
-  if (rainHurts()) ic += `<span title="비바람: 30초마다 -${RAIN}%">🌧️</span>`;
+  if (rainHurts()) ic += snowing() ? `<span title="눈보라: 30초마다 -${RAIN}%">🌨️</span>` : `<span title="비바람: 30초마다 -${RAIN}%">🌧️</span>`;
+  if (isNight() && coldDmg()) ic += '<span title="밤이라 추위 2배">🌙</span>';
   if (rainHeals()) ic += `<span title="우산 제작자: 비 오면 30초마다 +${UMBRELLA_HEAL}%">🌂</span>`;
   if (S.danger) ic += `<span title="빠져나오기까지 남은 시간" style="color:#e04848;font-weight:800;font-size:15px">⚠️${Math.ceil(S.danger.left)}</span>`;
   if (S.coat) ic += '<span title="등산복: 추위를 막아 줘요">🧥</span>';
@@ -1732,6 +1754,8 @@ function loop(t) {
     }
     if (S.running && S.rainT >= RAIN_EVERY) { S.rainT -= RAIN_EVERY; rotateRain(); }
     if (S.running) rainWarning();
+    if (S.running) nightTick();
+    if (els.rain) els.rain.classList.toggle('snow', snowing());   // 밤의 한라산 비바람 → 눈
     if (S.stage === 1) updateSignals();
     moveChar(dt);
     if (S.running) dangerTick(dt);
