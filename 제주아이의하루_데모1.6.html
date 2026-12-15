@@ -76,6 +76,8 @@
   .item:hover { transform:translate(-50%,-50%) scale(1.18); }
   .item.found { opacity:.35; cursor:default; }
   .item.found::after { content:"✅"; position:absolute; right:-12px; bottom:-6px; font-size:15px; }
+  .item.tree { font-size:clamp(84px,13.2vw,120px); }   /* 수집물의 3배 크기 */
+  .item.tree:hover { transform:translate(-50%,-50%) scale(1.05); }
   .item.tiny { font-size:11px; filter:none; padding:10px; }  /* 보이는 건 작게, 누르는 범위는 넉넉하게 */
   .item.tiny:hover { transform:translate(-50%,-50%) scale(1.3); }
   .decor { position:absolute; transform:translate(-50%,-50%); font-size:30px; opacity:.25; pointer-events:none; }
@@ -100,6 +102,20 @@
             background:repeating-linear-gradient(90deg, #a8703f 0 6px, #8a5a31 6px 8px);
             border-top:3px solid #5d3a1c; border-bottom:3px solid #5d3a1c;
             box-shadow:0 3px 4px rgba(0,0,0,.3); }
+  /* 김녕 해안도로 · 횡단보도 · 보행자 신호등 */
+  .road { position:absolute; left:0; right:0; z-index:1; pointer-events:none;
+          background:linear-gradient(180deg, transparent calc(50% - 1.5px), #f2c94c calc(50% - 1.5px) calc(50% + 1.5px), transparent calc(50% + 1.5px)), #4a4d52;
+          border-top:3px solid #d9d4c7; border-bottom:3px solid #d9d4c7; }
+  .crosswalk { position:absolute; z-index:2; pointer-events:none;
+               background:repeating-linear-gradient(90deg, #fff 0 6px, transparent 6px 11px); }
+  .signal { position:absolute; z-index:3; transform:translate(0,-50%); pointer-events:none; display:flex; align-items:center; gap:4px;
+            background:#222; border-radius:8px; padding:3px 6px; color:#fff; font-size:12px; font-weight:800;
+            box-shadow:0 2px 3px rgba(0,0,0,.3); white-space:nowrap; }
+  .signal i { font-style:normal; width:16px; height:16px; border-radius:50%; display:flex; align-items:center; justify-content:center;
+              font-size:11px; }
+  .signal.go i.g { background:#2ecc71; box-shadow:0 0 6px #2ecc71; }
+  .signal.stop i.r { background:#e74c3c; box-shadow:0 0 6px #e74c3c; }
+  .signal i.g, .signal i.r { background:#444; }
   .cloud { position:absolute; transform:translate(-50%,-50%); line-height:1; filter:grayscale(1) brightness(.78); opacity:.95; }
   .gloom { position:absolute; inset:0; background:rgba(70,80,95,.28); pointer-events:none; z-index:6; }
   .night { position:absolute; inset:0; background:#0b1030; pointer-events:none; z-index:6; opacity:0; }
@@ -195,6 +211,7 @@
         • 하나도 못 찾은 지역을 떠나면 ❤️ -10%, 관광안내지도로 이동하면 ❤️ -30%<br>
         • 중산간·한라산은 추워요 ❄️ 어딘가엔 비바람 🌧️도 불어요. 동네 어딘가에 숨은 🧥 등산복을 찾아보세요.<br>
         • 재미 난이도에선 김녕 바닷가의 파란 바다를 헤엄쳐야 해서 느려져요 🏊<br>
+        • 김녕 해안도로는 🚦 초록불일 때 횡단보도로만 건너요. 무단횡단하면 바로 패배!<br>
         • 중산간의 나무 🌳는 지나갈 수 없어요. 어느 나무엔 벌집 🐝이 숨어 있대요!
       </div>
     </div>
@@ -364,12 +381,13 @@ const rand = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const shuffle = arr => { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 function setHTML(el, html) { if (el._h !== html) { el.innerHTML = html; el._h = html; } }
-function spread(n, x0, x1, y0, y1, taken, minD) {
+function spread(n, x0, x1, y0, y1, taken, minD, ok) {   // ok: 놓아도 되는 자리인지 검사(선택)
   const out = [];
   for (let k = 0; k < n; k++) {
     let best = null, bestD = -1;
-    for (let t = 0; t < 80; t++) {
+    for (let t = 0; t < 200; t++) {
       const p = { x: rand(x0, x1), y: rand(y0, y1) };
+      if (ok && !ok(p)) continue;
       const d = Math.min(999, ...[...taken, ...out].map(q => Math.hypot(q.x - p.x, (q.y - p.y) * 0.6)));
       if (d >= minD) { best = p; break; }
       if (d > bestD) { bestD = d; best = p; }
@@ -421,17 +439,75 @@ function planPath(p, t) {
 const SEA_Y = 28 + 72 * 0.455;
 function inSea(x, y) { return S.stage === 1 && S.diff === 'fun' && y < SEA_Y; }
 
+/* ---------------- 2스테이지 해안도로 · 횡단보도 · 보행자 신호 ---------------- */
+// 모래사장(y 약 61~97%) 가운데를 가로지르는 도로 2개. cw: 횡단보도 가운데 x(%)
+const ROADS = [{ y0: 67, y1: 72, cw: 28 }, { y0: 77.5, y1: 82.5, cw: 70 }];
+const CW_HW = 4;                 // 횡단보도 폭의 절반(x %)
+const GREEN = 15, RED = 30;      // 초록불 15초 · 빨간불 30초 번갈아
+function isGreen() { return (S.sigT % (GREEN + RED)) < GREEN; }
+function sigLeft() { const t = S.sigT % (GREEN + RED); return isGreen() ? GREEN - t : GREEN + RED - t; }
+function nearRoad(p, m) {   // 도로(위아래 m% 여유)나 신호등 상자 근처인지
+  return ROADS.some(r => (p.y > r.y0 - m && p.y < r.y1 + m) ||
+                         (Math.abs(p.x - (r.cw + CW_HW + 6)) < 9 && Math.abs(p.y - (r.y0 - 3.5)) < 6));
+}
+
+// 이번 걸음(이전 위치 → 지금 위치)이 도로를 지났다면 규칙 검사
+function checkCrossing(px, py) {
+  if (S.stage !== 1 || !S.running) return;
+  const cx = S.char.x, cy = S.char.y, lo = Math.min(py, cy), hi = Math.max(py, cy);
+  for (const r of ROADS) {
+    if (hi < r.y0 || lo > r.y1) continue;
+    const xAt = y => py === cy ? cx : px + (cx - px) * (y - py) / (cy - py);
+    const xs = [xAt(clamp(r.y0, lo, hi)), xAt(clamp(r.y1, lo, hi))];
+    const wasOn = py >= r.y0 && py <= r.y1;
+    if (xs.some(x => Math.abs(x - r.cw) > CW_HW) || (!wasOn && !isGreen())) {
+      S.target = null; S.pending = null;
+      showBubble('🚸 무단횡단은 NO NO!', '교통안전을 준수해주세요.');
+      end('lose', 'jaywalk');
+      return;
+    }
+  }
+}
+
+function updateSignals() {
+  if (!els.signals) return;
+  const g = isGreen(), left = Math.ceil(sigLeft());
+  els.signals.forEach(el => {
+    el.className = 'signal ' + (g ? 'go' : 'stop');
+    setHTML(el, `<i class="r">🧍</i><i class="g">🚶</i>${left}`);
+  });
+}
+
 /* ---------------- 3스테이지 나무 (지나갈 수 없음, 1그루엔 벌집) ---------------- */
-const TREE_R = 24;   // 나무가 막는 반지름(px)
+// 나무 글자 크기는 CSS .item.tree 와 같게 (일반 수집물의 3배), 막는 반지름은 그 0.6배
+function treeR() { return 0.6 * clamp(window.innerWidth * 0.132, 84, 120); }
 function treePx(t, W, H) { return { x: t.x * W / 100, y: t.y * H / 100 }; }
 function hitTree(x, y) {   // x, y: 장면 기준 %
   if (S.stage !== 2) return null;
-  const W = scene.clientWidth, H = scene.clientHeight;
-  return S.trees.find(t => Math.hypot((t.x - x) * W / 100, (t.y - y) * H / 100) < TREE_R) || null;
+  const W = scene.clientWidth, H = scene.clientHeight, R = treeR();
+  return S.trees.find(t => Math.hypot((t.x - x) * W / 100, (t.y - y) * H / 100) < R) || null;
+}
+// 큰 나무 5그루를 수집물·출발점과 겹치지 않고, 나무 사이로 지나갈 틈이 있게 배치
+function placeTrees() {
+  const W = scene.clientWidth, H = scene.clientHeight, R = treeR();
+  const avoid = [...S.stages[2].items, { x: 50, y: 88 }], out = [];
+  const d = (a, b) => Math.hypot((a.x - b.x) * W / 100, (a.y - b.y) * H / 100);
+  for (let k = 0; k < 5; k++) {
+    let best = null, bestS = -Infinity;
+    for (let t = 0; t < 400; t++) {
+      const p = { x: rand(12, 88), y: rand(46, 86) };
+      const s = Math.min(...avoid.map(q => d(p, q) - (R + 30)), ...out.map(q => d(p, q) - (2 * R + 50)));
+      if (s >= 0) { best = p; break; }
+      if (s > bestS) { bestS = s; best = p; }
+    }
+    out.push(best);
+  }
+  return out;
 }
 // 이동 벡터(px)가 나무 안으로 들어가면 나무 둘레를 따라 미끄러지도록 바꿈
 function avoidTrees(cx, cy, vx, vy, goal, W, H) {
   if (S.stage !== 2) return { vx, vy };
+  const TREE_R = treeR();
   const len = Math.hypot(vx, vy);
   for (const t of S.trees) {
     const p = treePx(t, W, H);
@@ -478,6 +554,7 @@ function startGame(dongIdx) {
   Object.assign(S, {
     total, remaining: total, hp: 100, stage: 0, startDong: dongIdx, coat: false,
     rain: Math.floor(Math.random() * 4), stay: 0, running: true, paused: false, inQuiz: false, quiz: null, target: null, pending: null,
+    sigT: rand(0, GREEN + RED),   // 보행자 신호는 무작위 시점부터 시작
   });
   S.stages = [0, 1, 2, 3].map(() => ({ items: [] }));
 
@@ -498,17 +575,17 @@ function startGame(dongIdx) {
 
   // 2~4스테이지: 5개씩
   for (let s = 1; s < 4; s++) {
-    const pts = spread(5, 7, 93, 40, 90, [{ x: 50, y: 88 }], 13);
+    // 김녕 바닷가 수집물은 해안도로 위(와 바로 옆)에는 두지 않음
+    const pts = spread(5, 7, 93, 40, 90, [{ x: 50, y: 88 }], 13, s === 1 ? p => !nearRoad(p, 3) : null);
     STAGES[s].items.forEach((it, k) => S.stages[s].items.push({ emoji: it[0], name: it[1], desc: it[2], x: pts[k].x, y: pts[k].y, found: false }));
   }
 
-  // 3스테이지(중산간) 나무 5그루: 수집물·출발점과 떨어뜨려 놓고, 무작위 1그루에 벌집(표시 안 함)
-  const tp = spread(5, 7, 93, 42, 90, [...S.stages[2].items, { x: 50, y: 88 }], 12);
-  const bee = Math.floor(Math.random() * 5);
-  S.trees = tp.map((p, i) => ({ x: p.x, y: p.y, bee: i === bee }));
-
   S.char = { x: dongIdx * 20 + 10, y: 92 };
   showScreen('gameScreen');
+
+  // 3스테이지(중산간) 나무 5그루: 화면 크기를 알아야 해서 게임 화면을 연 뒤 배치. 무작위 1그루에 벌집(표시 안 함)
+  const bee = Math.floor(Math.random() * 5);
+  S.trees = placeTrees().map((p, i) => ({ x: p.x, y: p.y, bee: i === bee }));
   renderStage();
   updateHud();
   announceWeather();
@@ -665,6 +742,23 @@ function renderStage() {
     });
   }
 
+  let signals = null;
+  if (s === 1) {   // 해안도로 2개 + 횡단보도 + 보행자 신호등
+    signals = [];
+    ROADS.forEach(r => {
+      const rd = document.createElement('div'); rd.className = 'road';
+      rd.style.top = r.y0 + '%'; rd.style.height = (r.y1 - r.y0) + '%';
+      scene.appendChild(rd);
+      const cw = document.createElement('div'); cw.className = 'crosswalk';
+      cw.style.left = (r.cw - CW_HW) + '%'; cw.style.width = (CW_HW * 2) + '%';
+      cw.style.top = r.y0 + '%'; cw.style.height = (r.y1 - r.y0) + '%';
+      scene.appendChild(cw);
+      const sg = document.createElement('div'); sg.className = 'signal';
+      sg.style.left = (r.cw + CW_HW + 1) + '%'; sg.style.top = (r.y0 - 3.5) + '%';
+      scene.appendChild(sg); signals.push(sg);
+    });
+  }
+
   st.decor.forEach(([e, x, y]) => {
     const d = document.createElement('div'); d.className = 'decor'; d.textContent = e;
     d.style.left = x + '%'; d.style.top = y + '%'; scene.appendChild(d);
@@ -673,7 +767,7 @@ function renderStage() {
   if (s === 2) {   // 중산간 나무 (지나갈 수 없음)
     S.trees.forEach(t => {
       const el = document.createElement('div');
-      el.className = 'item'; el.textContent = '🌳';
+      el.className = 'item tree'; el.textContent = '🌳';
       el.style.left = t.x + '%'; el.style.top = t.y + '%';
       el.onclick = e => {
         e.stopPropagation();
@@ -702,7 +796,8 @@ function renderStage() {
   if (cloudy) { const gloom = document.createElement('div'); gloom.className = 'gloom'; scene.appendChild(gloom); }
   const rain = document.createElement('div'); rain.className = 'rain'; rain.style.display = cloudy ? 'block' : 'none'; scene.appendChild(rain);
   const bubble = document.createElement('div'); bubble.className = 'bubble'; scene.appendChild(bubble);
-  els = { sky, sun, target, ch, night, bubble };
+  els = { sky, sun, target, ch, night, bubble, signals };
+  updateSignals();
   positionChar();
   updateSky();
 }
@@ -759,6 +854,12 @@ function setTarget(x, y, item) {
 }
 
 function moveChar(dt) {
+  const px = S.char.x, py = S.char.y;
+  stepChar(dt);
+  if (S.char.x !== px || S.char.y !== py) checkCrossing(px, py);
+}
+
+function stepChar(dt) {
   if (!S.target) return;
   if (!S.path || !S.path.length) S.path = [{ x: S.target.x, y: S.target.y }];
   const wp = S.path[0];
@@ -862,6 +963,7 @@ function announceWeather() {
   if (c) parts.push(`❄️ 추워요! 30초마다 체력 -${c}%`);
   if (S.stage === S.rain) parts.push(`🌧️ 비바람이 불어요! 30초마다 체력 -${RAIN}%`);
   if (S.stage === 0 && S.rain === 0) parts.push('🌊 건천에 물이 흘러요. 다리로만 건널 수 있어요');
+  if (S.stage === 1) parts.push('🚦 해안도로는 초록불일 때 횡단보도로만 건너요! (무단횡단 시 패배)');
   if (S.stage === 1 && S.diff === 'fun') parts.push('🏊 파란 바다에서는 헤엄쳐야 해서 속도가 1/4로 느려져요');
   if (parts.length) showBubble('주의', parts.join('<br>'));
 }
@@ -1022,7 +1124,7 @@ function end(type, reason) {
   const duringQuiz = S.inQuiz;
   S.running = false; S.paused = false; S.inQuiz = false; S.target = null;
   closeModal('mapModal'); closeModal('quitModal'); closeModal('quizModal');
-  const cfg = {
+  const cfg = reason === 'jaywalk' ? { icon: '🚸', msg: '무단횡단은 NO NO! 교통안전을 준수해주세요.' } : {
     win:  { icon: '🏆', msg: '탐험 완료!' },
     lose: { icon: '🌙', msg: '해가 지고 어두컴컴해져서 졌습니다...' },
     draw: { icon: '🤝', msg: '해가 질 때까지 잘 쉬었습니다. 한번 더 도전하셔야죠?' },
@@ -1048,6 +1150,8 @@ function loop(t) {
   if (S.running && !S.paused) {
     S.remaining -= dt;
     S.stay += dt;
+    S.sigT += dt;
+    if (S.stage === 1) updateSignals();
     moveChar(dt);
     if (S.running && S.stay >= 30) { S.stay -= 30; weatherTick(); }
     if (S.running && S.remaining <= 0) { S.remaining = 0; updateHud(); end('lose'); }
