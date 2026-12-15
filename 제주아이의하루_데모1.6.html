@@ -473,8 +473,8 @@ function inSeaArea(y) { return S.stage === 1 && y < SEA_Y; }                    
 function seaRough() { return S.stage === 1 && S.rain === 1; }                    // 비가 오면 파도가 거셈 → 바다 금지
 
 /* ---------------- 2스테이지 해안도로 · 횡단보도 · 보행자 신호 ---------------- */
-// 모래사장(y 약 61~97%) 가운데를 가로지르는 도로 2개. cw: 횡단보도 가운데 x(%)
-const ALL_ROADS = [{ y0: 63.5, y1: 68.5, cw: 28 }, { y0: 79.5, y1: 84.5, cw: 70 }];   // 도로 사이 간격 11%
+// 모래사장(y 약 61~97%) 가운데를 가로지르는 도로 2개. cws: 도로마다 횡단보도 2개의 가운데 x(%)
+const ALL_ROADS = [{ y0: 63.5, y1: 68.5, cws: [22, 66] }, { y0: 79.5, y1: 84.5, cws: [36, 80] }];   // 도로 사이 간격 11%
 // 연습 난이도는 아래쪽 도로 1개만, 재미 난이도는 2개 모두
 function roads() { return S.diff === 'practice' ? [ALL_ROADS[1]] : ALL_ROADS; }
 const CW_HW = 6;                 // 횡단보도 폭의 절반(x %) — 처음(4)의 1.5배
@@ -483,7 +483,7 @@ function isGreen() { return (S.sigT % (GREEN + RED)) < GREEN; }
 function sigLeft() { const t = S.sigT % (GREEN + RED); return isGreen() ? GREEN - t : GREEN + RED - t; }
 function nearRoad(p, m) {   // 도로(위아래 m% 여유)나 신호등 상자 근처인지
   return roads().some(r => (p.y > r.y0 - m && p.y < r.y1 + m) ||
-                         (Math.abs(p.x - (r.cw + CW_HW + 6)) < 9 && Math.abs(p.y - (r.y0 - 3.5)) < 6));
+                         r.cws.some(c => Math.abs(p.x - (c + CW_HW + 6)) < 9 && Math.abs(p.y - (r.y0 - 3.5)) < 6));
 }
 
 // 이번 걸음(이전 위치 → 지금 위치)이 도로를 지났다면 규칙 검사
@@ -495,7 +495,9 @@ function checkCrossing(px, py) {
     const xAt = y => py === cy ? cx : px + (cx - px) * (y - py) / (cy - py);
     const xs = [xAt(clamp(r.y0, lo, hi)), xAt(clamp(r.y1, lo, hi))];
     const wasOn = py >= r.y0 && py <= r.y1;
-    if (xs.some(x => Math.abs(x - r.cw) > CW_HW) || (!wasOn && !isGreen())) {
+    // 도로 위를 지난 구간 전체가 어느 한 횡단보도 안에 있어야 함
+    const onCw = r.cws.some(c => xs.every(x => Math.abs(x - c) <= CW_HW));
+    if (!onCw || (!wasOn && !isGreen())) {
       S.target = null; S.pending = null;
       showBubble('🚸 무단횡단은 NO NO!', '교통안전을 준수해주세요.');
       end('lose', 'jaywalk');
@@ -977,13 +979,15 @@ function renderStage() {
       const rd = document.createElement('div'); rd.className = 'road';
       rd.style.top = r.y0 + '%'; rd.style.height = (r.y1 - r.y0) + '%';
       scene.appendChild(rd);
-      const cw = document.createElement('div'); cw.className = 'crosswalk';
-      cw.style.left = (r.cw - CW_HW) + '%'; cw.style.width = (CW_HW * 2) + '%';
-      cw.style.top = r.y0 + '%'; cw.style.height = (r.y1 - r.y0) + '%';
-      scene.appendChild(cw);
-      const sg = document.createElement('div'); sg.className = 'signal';
-      sg.style.left = (r.cw + CW_HW + 1) + '%'; sg.style.top = (r.y0 - 3.5) + '%';
-      scene.appendChild(sg); signals.push(sg);
+      r.cws.forEach(c => {   // 도로마다 횡단보도 2개, 각각 옆에 신호등
+        const cw = document.createElement('div'); cw.className = 'crosswalk';
+        cw.style.left = (c - CW_HW) + '%'; cw.style.width = (CW_HW * 2) + '%';
+        cw.style.top = r.y0 + '%'; cw.style.height = (r.y1 - r.y0) + '%';
+        scene.appendChild(cw);
+        const sg = document.createElement('div'); sg.className = 'signal';
+        sg.style.left = (c + CW_HW + 1) + '%'; sg.style.top = (r.y0 - 3.5) + '%';
+        scene.appendChild(sg); signals.push(sg);
+      });
     });
   }
 
