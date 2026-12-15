@@ -442,13 +442,15 @@ function inSea(x, y) { return S.stage === 1 && S.diff === 'fun' && y < SEA_Y; }
 
 /* ---------------- 2스테이지 해안도로 · 횡단보도 · 보행자 신호 ---------------- */
 // 모래사장(y 약 61~97%) 가운데를 가로지르는 도로 2개. cw: 횡단보도 가운데 x(%)
-const ROADS = [{ y0: 63.5, y1: 68.5, cw: 28 }, { y0: 79.5, y1: 84.5, cw: 70 }];   // 도로 사이 간격 11%
+const ALL_ROADS = [{ y0: 63.5, y1: 68.5, cw: 28 }, { y0: 79.5, y1: 84.5, cw: 70 }];   // 도로 사이 간격 11%
+// 연습 난이도는 아래쪽 도로 1개만, 재미 난이도는 2개 모두
+function roads() { return S.diff === 'practice' ? [ALL_ROADS[1]] : ALL_ROADS; }
 const CW_HW = 6;                 // 횡단보도 폭의 절반(x %) — 처음(4)의 1.5배
 const GREEN = 15, RED = 30;      // 초록불 15초 · 빨간불 30초 번갈아
 function isGreen() { return (S.sigT % (GREEN + RED)) < GREEN; }
 function sigLeft() { const t = S.sigT % (GREEN + RED); return isGreen() ? GREEN - t : GREEN + RED - t; }
 function nearRoad(p, m) {   // 도로(위아래 m% 여유)나 신호등 상자 근처인지
-  return ROADS.some(r => (p.y > r.y0 - m && p.y < r.y1 + m) ||
+  return roads().some(r => (p.y > r.y0 - m && p.y < r.y1 + m) ||
                          (Math.abs(p.x - (r.cw + CW_HW + 6)) < 9 && Math.abs(p.y - (r.y0 - 3.5)) < 6));
 }
 
@@ -456,7 +458,7 @@ function nearRoad(p, m) {   // 도로(위아래 m% 여유)나 신호등 상자 �
 function checkCrossing(px, py) {
   if (S.stage !== 1 || !S.running) return;
   const cx = S.char.x, cy = S.char.y, lo = Math.min(py, cy), hi = Math.max(py, cy);
-  for (const r of ROADS) {
+  for (const r of roads()) {
     if (hi < r.y0 || lo > r.y1) continue;
     const xAt = y => py === cy ? cx : px + (cx - px) * (y - py) / (cy - py);
     const xs = [xAt(clamp(r.y0, lo, hi)), xAt(clamp(r.y1, lo, hi))];
@@ -749,7 +751,7 @@ function renderStage() {
   let signals = null;
   if (s === 1) {   // 해안도로 2개 + 횡단보도 + 보행자 신호등
     signals = [];
-    ROADS.forEach(r => {
+    roads().forEach(r => {
       const rd = document.createElement('div'); rd.className = 'road';
       rd.style.top = r.y0 + '%'; rd.style.height = (r.y1 - r.y0) + '%';
       scene.appendChild(rd);
@@ -1131,7 +1133,7 @@ function end(type, reason) {
   const cfg = reason === 'jaywalk' ? { icon: '🚸', msg: '무단횡단은 NO NO! 교통안전을 준수해주세요.' } : {
     win:  { icon: '🏆', msg: '탐험 완료!' },
     lose: { icon: '🌙', msg: '해가 지고 어두컴컴해져서 졌습니다...' },
-    draw: { icon: '🤝', msg: '해가 질 때까지 잘 쉬었습니다. 한번 더 도전하셔야죠?' },
+    draw: { icon: '🤝', msg: '무승부! 해가 질 때까지 잘 쉬었습니다. 한번 더 도전하셔야죠?' },
   }[type];
   $('#endIcon').textContent = cfg.icon;
   $('#endMsg').textContent = cfg.msg;
