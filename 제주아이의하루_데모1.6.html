@@ -78,7 +78,7 @@
   .item:hover { transform:translate(-50%,-50%) scale(1.18); }
   .item.found { opacity:.35; cursor:default; }
   .item.found::after { content:"✅"; position:absolute; right:-12px; bottom:-6px; font-size:15px; }
-  .item.tree { font-size:clamp(84px,13.2vw,120px); }   /* 수집물의 3배 크기 */
+  .item.tree { font-size:clamp(42px,6.6vw,60px); }   /* 수집물의 1.5배 크기 */
   .item.tree:hover { transform:translate(-50%,-50%) scale(1.05); }
   .item.bld { font-size:clamp(40px,5.6vw,52px); }   /* 1스테이지 건물 */
   .item.bld:hover { transform:translate(-50%,-50%) scale(1.05); }
@@ -338,13 +338,8 @@
 
 <script>
 /* ---------------- 데이터 ---------------- */
-// 화면 왼쪽부터 노형동 - 도두동 - 연동 - 아라동 - 삼양동 (수집품은 동과 함께 이동)
+// 화면 왼쪽부터 도두동 - 연동 - 아라동 - 삼양동 (수집품은 동과 함께 이동)
 const DONGS = [
-  { name:'노형동', icon:'🏙️', color:'#f3ead0', items:[
-    ['🏙️','드림타워','제주에서 손꼽히게 높은 건물이야.'],
-    ['🚦','노형오거리','길이 다섯 갈래로 나뉘는 큰 교차로야.'],
-    ['⛰️','월랑봉','동네 한가운데 있는 작은 오름이야.'],
-    ['🍊','귤나무','겨울이 되면 집집마다 노란 귤이 열려.'] ]},
   { name:'도두동', icon:'✈️', color:'#d8eff0', items:[
     ['⛰️','도두봉','오르면 비행기가 뜨고 내리는 게 다 보여.'],
     ['✈️','비행기','공항이 가까워서 머리 위로 쌩 지나가!'],
@@ -506,13 +501,14 @@ let lastBee = -1;   // 직전 게임에서 벌집이 있던 나무 번호
 
 function showScreen(id) { document.querySelectorAll('.screen').forEach(e => e.classList.toggle('active', e.id === id)); }
 function count(s) { return S.stages[s].items.filter(i => i.found).length; }
-function zoneOf(x) { return clamp(Math.floor(x / 20), 0, 4); }
+const DONG_W = 100 / DONGS.length;   // 동 하나의 폭(x %)
+function zoneOf(x) { return clamp(Math.floor(x / DONG_W), 0, DONGS.length - 1); }
 
 /* ---------------- 1스테이지 건천(마른 강) · 다리 ---------------- */
-const RIVERS = [20, 40, 60, 80];          // 동과 동 사이 경계(x %)
+const RIVERS = [25, 50, 75];               // 동과 동 사이 경계(x %)
 const RIVER_HW = 2.5;                      // 강 폭의 절반(%)
 const RIVER_TOP = 28;                      // 땅이 시작하는 높이(%)
-const BRIDGES = [58, 80, 50, 72];          // 강마다 다리 높이(y %)
+const BRIDGES = [80, 50, 72];              // 강마다 다리 높이(y %)
 const BRIDGE_HH = 4.5;                     // 다리 폭의 절반(%)
 function riverAt(x) { return RIVERS.findIndex(r => Math.abs(x - r) < RIVER_HW); }
 function onBridge(x, y) { const i = riverAt(x); return i >= 0 && Math.abs(y - BRIDGES[i]) <= BRIDGE_HH; }
@@ -586,8 +582,8 @@ function updateSignals() {
 }
 
 /* ---------------- 3스테이지 나무 (지나갈 수 없음, 1그루엔 벌집) ---------------- */
-// 나무 글자 크기는 CSS .item.tree 와 같게 (일반 수집물의 3배), 막는 반지름은 그 0.6배
-function treeR() { return 0.6 * clamp(window.innerWidth * 0.132, 84, 120); }
+// 나무 글자 크기는 CSS .item.tree 와 같게 (일반 수집물의 1.5배), 막는 반지름은 그 0.6배
+function treeR() { return 0.6 * clamp(window.innerWidth * 0.066, 42, 60); }
 // 1스테이지 건물 글자 크기는 CSS .item.bld 와 같게, 막는 반지름은 그 0.48배
 function bldR() { return 0.48 * clamp(window.innerWidth * 0.056, 40, 52); }
 
@@ -667,11 +663,11 @@ const STREET_TOP = 36;   // 동 이름 아래에서 거리가 시작
 // 동마다 위아래로 뻗은 거리 1개 + 다리와 거리를 잇는 도로 (좌표는 장면 기준 %)
 function townRoads() {
   const segs = [];
-  for (let i = 0; i < 5; i++) {
-    const cx = i * 20 + 10;
+  for (let i = 0; i < DONGS.length; i++) {
+    const cx = (i + 0.5) * DONG_W;
     segs.push({ x1: cx, y1: STREET_TOP, x2: cx, y2: 100, kind: 'street' });
-    if (i > 0) segs.push({ x1: i * 20, y1: BRIDGES[i - 1], x2: cx, y2: BRIDGES[i - 1], kind: 'road' });
-    if (i < 4) segs.push({ x1: cx, y1: BRIDGES[i], x2: i * 20 + 20, y2: BRIDGES[i], kind: 'road' });
+    if (i > 0) segs.push({ x1: i * DONG_W, y1: BRIDGES[i - 1], x2: cx, y2: BRIDGES[i - 1], kind: 'road' });
+    if (i < DONGS.length - 1) segs.push({ x1: cx, y1: BRIDGES[i], x2: (i + 1) * DONG_W, y2: BRIDGES[i], kind: 'road' });
   }
   return segs;
 }
@@ -699,12 +695,12 @@ const BLD_EMOJI = ['🏢', '🏬', '🏪', '🏫', '🏥', '🏦', '🏨', '⛪'
 // 동마다 건물 2채: 강·다리 길목·도로·수집물·등산복·출발점을 피해서 배치
 function placeBuildings() {
   const W = scene.clientWidth, H = scene.clientHeight, R = bldR(), segs = townRoads();
-  const avoid = [...S.stages[0].items, S.coatItem, ...DONGS.map((_, i) => ({ x: i * 20 + 10, y: 92 })),
+  const avoid = [...S.stages[0].items, S.coatItem, ...DONGS.map((_, i) => ({ x: (i + 0.5) * DONG_W, y: 92 })),
     ...RIVERS.flatMap((r, i) => [{ x: r - RIVER_HW - 0.8, y: BRIDGES[i] }, { x: r + RIVER_HW + 0.8, y: BRIDGES[i] }])];
   const mx = R * 100 / W + 0.5, emojis = shuffle(BLD_EMOJI);
-  return placeSpots(10, k => {
+  return placeSpots(DONGS.length * 2, k => {
     const i = Math.floor(k / 2);
-    return { x0: i * 20 + (i ? RIVER_HW : 0) + mx, x1: i * 20 + 20 - (i < 4 ? RIVER_HW : 0) - mx, y0: 42, y1: 86 };
+    return { x0: i * DONG_W + (i ? RIVER_HW : 0) + mx, x1: (i + 1) * DONG_W - (i < DONGS.length - 1 ? RIVER_HW : 0) - mx, y0: 42, y1: 86 };
   }, (p, out) => Math.min(
     minOf(avoid.map(q => pxDist(p, q, W, H) - (R + 24))),
     minOf(out.map(q => pxDist(p, q, W, H) - (2 * R + 30))),
@@ -749,15 +745,15 @@ function startGame(dongIdx) {
   const taken = [];
   DONGS.forEach((d, i) => {
     const picks = shuffle(d.items).slice(0, 2);
-    const pts = spread(2, i * 20 + 4, i * 20 + 16, 44, 88, taken, 10);
+    const pts = spread(2, i * DONG_W + 4, (i + 1) * DONG_W - 4, 44, 88, taken, 10);
     picks.forEach((it, k) => {
       const o = { emoji: it[0], name: it[1], desc: it[2], x: pts[k].x, y: pts[k].y, found: false };
       S.stages[0].items.push(o); taken.push(o);
     });
   });
-  // 숨겨진 등산복: 5개 동 중 무작위 위치, 아주 작게
-  const cz = Math.floor(Math.random() * 5);
-  const cp = spread(1, cz * 20 + 4, cz * 20 + 16, 38, 95, taken, 7)[0];   // 강 안에는 두지 않음
+  // 숨겨진 등산복: 4개 동 중 무작위 위치, 아주 작게
+  const cz = Math.floor(Math.random() * DONGS.length);
+  const cp = spread(1, cz * DONG_W + 4, (cz + 1) * DONG_W - 4, 38, 95, taken, 7)[0];   // 강 안에는 두지 않음
   S.coatItem = { kind: 'coat', emoji: '🧥', name: '등산복', x: cp.x, y: cp.y, found: false, hidden: true };
   // 라산이네 오두막 바닥 어딘가의 작은 비옷 (출입문 앞은 피함)
   S.raincoatItem = { kind: 'raincoat', html: RAINCOAT_SVG, name: '비옷', x: rand(30, 90), y: rand(68, 92), found: false, hidden: true };
@@ -771,7 +767,7 @@ function startGame(dongIdx) {
     STAGES[s].items.forEach((it, k) => S.stages[s].items.push({ emoji: it[0], name: it[1], desc: it[2], x: pts[k].x, y: pts[k].y, found: false }));
   }
 
-  S.char = { x: dongIdx * 20 + 10, y: 92 };
+  S.char = { x: (dongIdx + 0.5) * DONG_W, y: 92 };
   showScreen('gameScreen');
 
   // 3스테이지(중산간) 나무 5그루: 화면 크기를 알아야 해서 게임 화면을 연 뒤 배치. 무작위 1그루에 벌집(표시 안 함)
@@ -1076,7 +1072,7 @@ function renderStage() {
   if (s === 0) {
     DONGS.forEach((d, i) => {
       const z = document.createElement('div'); z.className = 'zone';
-      z.style.left = (i * 20) + '%'; z.style.width = '20%'; z.style.background = d.color;
+      z.style.left = (i * DONG_W) + '%'; z.style.width = DONG_W + '%'; z.style.background = d.color;
       z.innerHTML = `<div class="zone-label">${d.name}</div>`;
       ground.appendChild(z);
     });
@@ -1506,7 +1502,7 @@ function changeStage(ns, dong) {
   S.target = null; S.pending = null; S.danger = null;
   if (ns === 0) {
     const z = dong != null ? dong : S.startDong;
-    S.char = { x: z * 20 + 10, y: 92 };
+    S.char = { x: (z + 0.5) * DONG_W, y: 92 };
   } else if (ns === CABIN) {
     S.char = { ...CABIN_IN };
   } else if (ns === SEA2) {
